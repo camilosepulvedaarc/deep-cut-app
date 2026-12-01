@@ -225,9 +225,10 @@ function scoreAll(answers) {
   return answers;
 }
 
-// Random 7 every round, skipping questions seen in the last few rounds.
+// Random 7 every round. Remembers almost every question you've seen, so the game works
+// through the whole list before repeating (it always leaves 2 rounds' worth to pick from).
 function pickRound() {
-  const recent = store.get("recent", []), keep = Math.min(21, QUESTIONS.length - ROUND_SIZE);
+  const recent = store.get("recent", []), keep = Math.max(0, QUESTIONS.length - ROUND_SIZE * 2);
   let pool = QUESTIONS.filter(q => !recent.includes(q.id));
   if (pool.length < ROUND_SIZE) pool = [...QUESTIONS];
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
