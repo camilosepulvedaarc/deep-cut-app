@@ -305,7 +305,7 @@
     setPredator(key) { predator = PREDATORS[key] || PREDATORS.shark; },
     burst(cx, cy, tier, n) { burstArt(cx / P, cy / P, tier, n); },
     reset(gap = 0.55) { Object.assign(chase, { gap, shown: gap, awake: false, chomping: false, eaten: false, onDone: null }); drift = 0.1; },
-    wake() { chase.awake = true; drift = 0.35; },
+    wake(speed = 4) { chase.awake = true; drift = 0.2 + speed * 0.04; }, // faster hunter, faster dive
     setGap(g) { chase.gap = g; },
     dash(power) { boost = Math.max(boost, power * 3); },
     chomp() { return new Promise(res => { chase.chomping = true; chase.onDone = res; }); },

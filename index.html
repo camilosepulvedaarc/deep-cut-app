@@ -144,12 +144,12 @@
 <script>
 {
 const ROUND_SIZE = 7, GAP_MAX = 120;
-// Chase tuning per difficulty: secs per question, the hunter gains `loss` over a full timer,
+// Chase tuning per difficulty: secs per question, the hunter closes `speed` gap units per second,
 // you start `start` ahead, and an answer worth p points pulls you gain*p ahead.
 const DIFFS = {
-  easy:   { label: "EASY",   secs: 30, loss: 40, start: 90, gain: 0.8,  note: "30s per question · slow hunter" },
-  normal: { label: "NORMAL", secs: 20, loss: 60, start: 70, gain: 0.7,  note: "20s per question" },
-  hard:   { label: "HARD",   secs: 12, loss: 75, start: 55, gain: 0.65, note: "12s per question · fast hunter" },
+  easy:   { label: "EASY",   secs: 20, speed: 2, start: 90, gain: 0.8,  note: "20s per question · slow hunter" },
+  normal: { label: "NORMAL", secs: 15, speed: 4, start: 70, gain: 0.7,  note: "15s per question · faster hunter" },
+  hard:   { label: "HARD",   secs: 10, speed: 7, start: 55, gain: 0.65, note: "10s per question · fastest hunter" },
 };
 const $ = id => document.getElementById(id);
 const $top = $("top"), $bubble = $("bubble"), $stage = $("stage"), $dock = $("dock");
@@ -380,7 +380,7 @@ function ask() {
     $bar.style.width = left / T * 100 + "%";
     $timer.classList.toggle("low", left < 5000);
     if (game.awake) {
-      setGap(gap0 - D().loss * el / T);
+      setGap(gap0 - D().speed * el / 1000);
       if (game.gap <= 0) { over = true; clearInterval(tick); game.picks.push({ q: q.q, answer: null, pts: 0 }); return caught(); }
     }
     if (left === 0) finish(null);
@@ -400,7 +400,7 @@ function reveal(q, answers, hit) {
   game.picks.push({ q: q.q, answer: hit ? hit.name : null, pts });
   document.activeElement?.blur(); // close the phone keyboard so the scene shows
   const firstWake = !game.awake;
-  if (firstWake) { game.awake = true; Ocean.wake(); }
+  if (firstWake) { game.awake = true; Ocean.wake(D().speed); }
   setGap(Math.min(GAP_MAX, game.gap + pts * D().gain));
   if (pts) Ocean.dash(pts / 100);
   Ocean.setDepth(0.08 + 0.92 * total() / (game.qs.length * 100));
