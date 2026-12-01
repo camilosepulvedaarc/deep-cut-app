@@ -278,7 +278,8 @@
     if (el && (m !== lastMeters || !el.textContent)) { lastMeters = m; el.textContent = "▼" + m + "M"; }
   }
 
-  function loop() { update(); draw(); requestAnimationFrame(loop); }
+  let paused = false;
+  function loop() { if (!paused) update(); draw(); requestAnimationFrame(loop); }
 
   const TIERS = {
     hi: ["#3cff7a", "#2de2e6", "#ffd23f", "#ffffff", "#ff3ea5"], mid: ["#ffd23f", "#3cff7a", "#ffffff"],
@@ -300,6 +301,7 @@
     PREDATORS: Object.keys(PREDATORS),
     setDepth(d) { target = clamp(d, 0, 1); if (reduce) depth = target; },
     setStage(r) { stage = { left: r.left, top: r.top, width: r.width, height: r.height }; },
+    setPaused(v) { paused = v; },
     setPredator(key) { predator = PREDATORS[key] || PREDATORS.shark; },
     burst(cx, cy, tier, n) { burstArt(cx / P, cy / P, tier, n); },
     reset(gap = 0.55) { Object.assign(chase, { gap, shown: gap, awake: false, chomping: false, eaten: false, onDone: null }); drift = 0.1; },

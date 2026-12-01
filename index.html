@@ -115,6 +115,16 @@
   .typing .bubble { font-size: 12px; padding: 7px 10px; margin-bottom: 10px; }
   .typing .bubble .who { display: none; }
   .typing .dock { padding: 8px; }
+  .pausebtn { flex: none; min-height: 34px; min-width: 40px; padding: 4px 8px; font-size: 11px; box-shadow: 3px 3px 0 var(--pink); }
+  .diffs { display: flex; gap: 8px; }
+  .diff { flex: 1; min-height: 40px; padding: 6px; font-size: 11px; background: transparent; color: var(--ink); box-shadow: 3px 3px 0 var(--cyan); }
+  .diff.on { background: var(--cyan); color: var(--bg); }
+  .note { text-align: center; color: var(--dim); font-size: 18px; margin: 6px 0 2px; }
+  .linkbtn { display: block; margin: 10px auto 0; min-height: 36px; background: none; border: 0; box-shadow: none;
+             color: var(--cyan); font-size: 10px; text-decoration: underline; }
+  .pauselayer { position: fixed; inset: 0; z-index: 7; display: grid; place-items: center; padding: 20px; background: #0b0716b3; }
+  .pauselayer[hidden] { display: none; }
+  .pausebox { width: min(320px, 100%); display: grid; gap: 14px; text-align: center; }
   @media (max-height: 560px) { h1 { font-size: 26px; } .help { display: none; } }
   @media (prefers-reduced-motion: reduce) { .shake, .quake, .pop, .flash, .bubble.talk, .timer.low > div { animation: none; } .flash { display: none; } }
 </style>
@@ -133,9 +143,14 @@
 <script src="ocean.js"></script>
 <script>
 {
-const ROUND_SIZE = 7, SECONDS = 20;
-// Chase tuning: the shark gains LOSS per full timer; an answer worth p points pulls you GAIN*p ahead.
-const GAP_MAX = 120, START_GAP = 70, LOSS = 60, GAIN = 0.7;
+const ROUND_SIZE = 7, GAP_MAX = 120;
+// Chase tuning per difficulty: secs per question, the hunter gains `loss` over a full timer,
+// you start `start` ahead, and an answer worth p points pulls you gain*p ahead.
+const DIFFS = {
+  easy:   { label: "EASY",   secs: 30, loss: 40, start: 90, gain: 0.8,  note: "30s per question · slow hunter" },
+  normal: { label: "NORMAL", secs: 20, loss: 60, start: 70, gain: 0.7,  note: "20s per question" },
+  hard:   { label: "HARD",   secs: 12, loss: 75, start: 55, gain: 0.65, note: "12s per question · fast hunter" },
+};
 const $ = id => document.getElementById(id);
 const $top = $("top"), $bubble = $("bubble"), $stage = $("stage"), $dock = $("dock");
 const store = {
@@ -275,7 +290,10 @@ const REACT = {
 };
 
 // ---------- screens ----------
-let game = null, tick = null;
+let game = null, tick = null, paused = false;
+let diff = DIFFS[store.get("diff", "normal")] ? store.get("diff", "normal") : "normal";
+const D = () => DIFFS[game?.diff || diff];
+const statsFor = d => store.get("stats:" + d, d === "normal" ? store.get("stats", { played: 0, escapes: 0, best: 0 }) : { played: 0, escapes: 0, best: 0 });
 const total = () => game.picks.reduce((s, p) => s + p.pts, 0);
 
 function hud() {
@@ -284,7 +302,9 @@ function hud() {
     <span class="chip">Q${Math.min(game.i + 1, game.qs.length)}/${game.qs.length}</span>
     <span class="chip" id="depth"></span>
     <span class="gap" title="Distance to the hunter">${H_().emoji}<span class="bar"><div id="gapbar" style="width:${g * 100}%"></div></span>🦐</span>
-    <span class="chip score" id="score">${total()}</span></div>`;
+    <span class="chip score" id="score">${total()}</span>
+    <button class="pausebtn" id="pause" aria-label="Pause">II</button></div>`;
+  $("pause").onclick = pause;
 }
 function setGap(g) {
   game.gap = g;
@@ -293,24 +313,51 @@ function setGap(g) {
 }
 
 function home() {
-  clearInterval(tick); game = null;
+  clearInterval(tick); game = null; paused = false; Ocean.setPaused(false);
   setHunter(pickOne(Ocean.PREDATORS)); Ocean.reset(0.55); Ocean.setDepth(0.08);
-  const s = store.get("stats", { played: 0, escapes: 0, best: 0 });
   $top.innerHTML = `<h1>DEEP CUT</h1>`;
   say("Zzz... mmm... shrimp... zzz...", H_().label + " (ASLEEP)");
+  const st = statsFor(diff);
   $dock.innerHTML = `
     <p class="help">Answer to dive away from the <b style="color:var(--yellow)">${H_().label.toLowerCase()}</b>. <b style="color:var(--green)">Rare answers</b> push you deepest. Be quick: it gains every second.</p>
-    <div class="stats"><div><b>${s.played}</b>played</div><div><b>${s.escapes || 0}</b>escapes</div><div><b>${s.best}</b>best</div></div>
+    <div class="diffs" role="radiogroup" aria-label="Difficulty">${Object.entries(DIFFS).map(([k, d]) =>
+      `<button role="radio" aria-checked="${k === diff}" class="diff${k === diff ? " on" : ""}" data-d="${k}">${d.label}</button>`).join("")}</div>
+    <p class="note">${DIFFS[diff].note}</p>
+    <div class="stats"><div><b>${st.played}</b>played</div><div><b>${st.escapes || 0}</b>escapes</div><div><b>${st.best}</b>best</div></div>
     <div class="row"><button id="play">PLAY</button></div>
     <p class="credit">${QUESTIONS.length} questions · rarity = Wikipedia views, past 12 months</p>`;
+  for (const b of $dock.querySelectorAll(".diff")) b.onclick = () => { diff = b.dataset.d; store.set("diff", diff); home(); };
   $("play").onclick = start;
 }
 
 function start() {
-  game = { qs: pickRound(), i: 0, picks: [], gap: START_GAP, awake: false, caught: false };
-  Ocean.reset(START_GAP / GAP_MAX);
+  game = { diff, qs: pickRound(), i: 0, picks: [], gap: DIFFS[diff].start, awake: false, caught: false };
+  Ocean.reset(game.gap / GAP_MAX);
   ask();
 }
+
+// ---------- pause ----------
+const $pauseLayer = document.createElement("div");
+$pauseLayer.className = "pauselayer"; $pauseLayer.hidden = true;
+$pauseLayer.innerHTML = `<div class="dock pausebox" role="dialog" aria-modal="true" aria-labelledby="ptitle">
+  <div class="big pts-mid" id="ptitle">PAUSED</div>
+  <button id="resume">RESUME</button><button class="ghost" id="quit">MAIN MENU</button>
+  <p class="note">Quitting ends this dive without saving it.</p></div>`;
+document.body.append($pauseLayer);
+function pause() {
+  if (!game || game.caught || game.done || paused) return;
+  paused = true; Ocean.setPaused(true);
+  document.activeElement?.blur();
+  $pauseLayer.hidden = false; $("resume").focus({ preventScroll: true });
+}
+function resume() {
+  paused = false; Ocean.setPaused(false); $pauseLayer.hidden = true;
+  $("in")?.focus({ preventScroll: true });
+}
+$("resume").onclick = resume;
+$("quit").onclick = () => { $pauseLayer.hidden = true; home(); };
+// pause automatically when the app goes to the background
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 
 function ask() {
   const q = game.qs[game.i], answers = scoreAll(parseAnswers(q));
@@ -322,15 +369,18 @@ function ask() {
     <div class="msg" id="msg"></div>`;
   const $in = $("in"), $msg = $("msg"), $timer = $("timer"), $bar = $timer.firstElementChild;
   $in.focus({ preventScroll: true });
-  const t0 = Date.now(), gap0 = game.gap;
-  let over = false;
+  const T = D().secs * 1000, gap0 = game.gap;
+  let over = false, elapsed = 0, last = Date.now();
   const finish = hit => { if (over) return; over = true; clearInterval(tick); reveal(q, answers, hit); };
   tick = setInterval(() => {
-    const el = Math.min(SECONDS * 1000, Date.now() - t0), left = SECONDS * 1000 - el;
-    $bar.style.width = left / (SECONDS * 10) + "%";
+    const now = Date.now();
+    if (!paused) elapsed += now - last;
+    last = now;
+    const el = Math.min(T, elapsed), left = T - el;
+    $bar.style.width = left / T * 100 + "%";
     $timer.classList.toggle("low", left < 5000);
     if (game.awake) {
-      setGap(gap0 - LOSS * el / (SECONDS * 1000));
+      setGap(gap0 - D().loss * el / T);
       if (game.gap <= 0) { over = true; clearInterval(tick); game.picks.push({ q: q.q, answer: null, pts: 0 }); return caught(); }
     }
     if (left === 0) finish(null);
@@ -351,7 +401,7 @@ function reveal(q, answers, hit) {
   document.activeElement?.blur(); // close the phone keyboard so the scene shows
   const firstWake = !game.awake;
   if (firstWake) { game.awake = true; Ocean.wake(); }
-  setGap(Math.min(GAP_MAX, game.gap + pts * GAIN));
+  setGap(Math.min(GAP_MAX, game.gap + pts * D().gain));
   if (pts) Ocean.dash(pts / 100);
   Ocean.setDepth(0.08 + 0.92 * total() / (game.qs.length * 100));
   hud();
@@ -384,10 +434,11 @@ async function caught() {
 }
 
 function finishRound() {
-  const r = { picks: game.picks, n: game.qs.length, total: total(), caught: game.caught, hunter };
-  const st = store.get("stats", { played: 0, escapes: 0, best: 0 });
+  game.done = true;
+  const r = { picks: game.picks, n: game.qs.length, total: total(), caught: game.caught, hunter, diff: game.diff };
+  const st = statsFor(game.diff);
   st.played++; st.escapes = (st.escapes || 0) + (r.caught ? 0 : 1); st.best = Math.max(st.best, r.total);
-  store.set("stats", st);
+  store.set("stats:" + game.diff, st);
   results(r, true);
 }
 
@@ -397,16 +448,17 @@ function results(r, fresh) {
   const n = r.n || 7, max = n * 100;
   const grid = Array.from({ length: n }, (_, i) => square(r.picks[i]?.pts)).join("");
   const meters = Math.round((0.08 + 0.92 * r.total / max) * 3800);
-  const share = `DEEP CUT\n${r.caught ? `${HUNTERS[r.hunter || "shark"].emoji} caught` : "🦐💨 escaped"} at ${meters}m\n${grid}\n${r.total}/${max}`;
+  const share = `DEEP CUT · ${DIFFS[r.diff || "normal"].label}\n${r.caught ? `${HUNTERS[r.hunter || "shark"].emoji} caught` : "🦐💨 escaped"} at ${meters}m\n${grid}\n${r.total}/${max}`;
   Ocean.setDepth(0.08 + 0.92 * r.total / max);
   if (!r.caught) { Ocean.reset(1.6); Ocean.wake(); }
   $top.innerHTML = `<h1>DEEP CUT</h1>`;
-  say(r.caught ? "Mmm. Crunchy. Come back tomorrow, snack." : "Grrr... it got away. Tomorrow, shrimp. TOMORROW.");
+  say(r.caught ? "Mmm. Crunchy. Come back soon, snack." : "Grrr... it got away. Next time, shrimp. NEXT TIME.");
   $dock.innerHTML = `
     <div class="result"><div class="big pts-mid"><span id="tot">0</span></div>
-      <div class="verdict"><b class="${r.caught ? "pts-zero" : "pts-hi"}">${r.caught ? "CAUGHT!" : "ESCAPED!"}</b>${meters} m deep · out of ${max}<div class="grid">${grid}</div></div></div>
+      <div class="verdict"><b class="${r.caught ? "pts-zero" : "pts-hi"}">${r.caught ? "CAUGHT!" : "ESCAPED!"}</b>${DIFFS[r.diff || "normal"].label} · ${meters} m deep<div class="grid">${grid}</div></div></div>
     <details><summary>YOUR ANSWERS ▾</summary><ul class="list">${r.picks.map(p => `<li><span>${esc(p.q)}<br><span style="color:var(--dim)">${p.answer ? esc(p.answer) : "no answer"}</span></span><span class="meter ${ptsClass(p.pts)}">${p.pts}</span></li>`).join("")}</ul></details>
-    <div class="row"><button id="again">PLAY AGAIN</button><button class="ghost" id="share">COPY SCORE</button></div>`;
+    <div class="row"><button id="again">PLAY AGAIN</button><button class="ghost" id="menu">MAIN MENU</button></div>
+    <button class="linkbtn" id="share">COPY SCORE</button>`;
   countUp($("tot"), r.total, 1400);
   if (fresh && !r.caught) setTimeout(() => celebrate(document.querySelector(".big"), Math.round(r.total / n)), 300);
   $("share").onclick = async e => {
@@ -414,6 +466,7 @@ function results(r, fresh) {
     catch { e.target.textContent = "COPY FAILED"; }
   };
   $("again").onclick = () => { setHunter(pickOne(Ocean.PREDATORS)); start(); };
+  $("menu").onclick = home;
 }
 
 home();
