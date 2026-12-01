@@ -13,7 +13,7 @@
 
   function layer(z) {
     const c = document.createElement("canvas");
-    Object.assign(c.style, { position: "fixed", left: "0", top: "0", width: "100vw", height: "100lvh", zIndex: z, pointerEvents: "none", imageRendering: "pixelated" });
+    Object.assign(c.style, { position: "fixed", left: "0", top: "0", width: "100vw", height: "calc(100lvh + env(safe-area-inset-top) + env(safe-area-inset-bottom))", zIndex: z, pointerEvents: "none", imageRendering: "pixelated" });
     c.setAttribute("aria-hidden", "true");
     document.body.prepend(c);
     return c;
