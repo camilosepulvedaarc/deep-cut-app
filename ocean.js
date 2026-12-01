@@ -13,7 +13,7 @@
 
   function layer(z) {
     const c = document.createElement("canvas");
-    Object.assign(c.style, { position: "fixed", left: "0", top: "0", width: "100vw", height: "calc(100lvh + env(safe-area-inset-top) + env(safe-area-inset-bottom))", zIndex: z, pointerEvents: "none", imageRendering: "pixelated" });
+    Object.assign(c.style, { position: "fixed", left: "0", top: "0", width: "100vw", zIndex: z, pointerEvents: "none", imageRendering: "pixelated" });
     c.setAttribute("aria-hidden", "true");
     document.body.prepend(c);
     return c;
@@ -88,8 +88,10 @@
     if (!krill.length) krill = Array.from({ length: 50 }, () => ({ x: W / 2 + rnd(-20, 20), y: H / 3 + rnd(-20, 20), vx: 0, vy: 0 }));
   }
   function resize() {
-    W = Math.ceil(innerWidth / P); H = Math.ceil(Math.max(innerHeight, screen.height || 0) / P);
-    for (const c of [bg, fx]) { c.width = W; c.height = H; }
+    // Size from the full physical screen (+ margin), not viewport units: iPhone home-screen apps
+    // report a viewport shorter than the screen, which left an unpainted strip at the bottom.
+    W = Math.ceil(innerWidth / P); H = Math.ceil((Math.max(innerHeight, screen.height || 0, screen.width || 0) + 120) / P);
+    for (const c of [bg, fx]) { c.width = W; c.height = H; c.style.height = H * P + "px"; }
     b.imageSmoothingEnabled = true; b.imageSmoothingQuality = "high";
     populate();
   }
