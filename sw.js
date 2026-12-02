@@ -1,6 +1,6 @@
 // Offline support: try the network first (so updates show up), fall back to the cached copy.
-const CACHE = "deepcut-v7";
-const FILES = ["./", "index.html", "questions.js", "views.js", "sprites.js", "ocean.js", "manifest.webmanifest",
+const CACHE = "deepcut-v8";
+const FILES = ["./", "index.html", "questions.js", "views.js", "sprites.js", "ocean.js", "audio.js", "manifest.webmanifest",
   "fonts/pressstart2p.woff2", "fonts/vt323.woff2", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => {
